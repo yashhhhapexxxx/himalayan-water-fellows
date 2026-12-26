@@ -1,0 +1,11 @@
+node_modules/
+.next/
+out/
+.env*
+*.log
+test-results/
+playwright-report/
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts
+/.home-photos-new/

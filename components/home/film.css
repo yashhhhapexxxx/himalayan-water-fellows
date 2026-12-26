@@ -1,0 +1,139 @@
+/* The Home film. Words and pictures share one stage; what moves is in film.ts and Descent.tsx.
+   The rules here are the finished first frame, so it is right before any script runs. */
+
+.film { position: relative; margin-top: -4rem; height: 320lvh; background: var(--hwf-fog); }
+/* Until the photograph is here: its own cloud and slope as plain colours, so the words are readable at once */
+.film-stage { position: sticky; top: 0; height: 100lvh; overflow: clip; container-type: size; background: linear-gradient(in oklab, var(--hwf-haze) 12%, var(--hwf-lichen) 34%, var(--hwf-shade) 62%); }
+.film-flat, .film-deep, .film-cloud, .film-forest, .film-grain { position: absolute; inset: 0; pointer-events: none; }
+
+/* A photograph that covers the stage; --x and --y slide it from edge to edge. Same rule as plane() in shaders.ts */
+.plane {
+  --shape: 1.5095; --x: 0.5; --y: 0.5; --z: 1.04;
+  position: absolute;
+  left: calc(var(--x) * 100%);
+  top: calc(var(--y) * 100%);
+  width: max(100cqw, 100cqh * var(--shape));
+  max-width: none;
+  height: auto;
+  aspect-ratio: var(--shape);
+  transform-origin: 0 0;
+  transform: translate(calc(var(--x) * var(--z) * -100%), calc(var(--y) * var(--z) * -100%)) scale(var(--z));
+}
+.plane-forest { --shape: 1.3333; }
+@media (max-aspect-ratio: 4/5) {
+  .plane { --shape: 0.7099; }
+  .plane-forest { --shape: 0.6933; }
+}
+
+/* 3D fades in over the matching photographs */
+.film-deep { opacity: 0; transition: opacity 0.9s var(--hwf-ease-mist); }
+.film-deep > div { position: absolute; inset: 0; }
+[data-drawn] .film-deep { opacity: 1; }
+[data-drawn] .film-flat { visibility: hidden; transition: visibility 0s 1s; }
+
+/* 2D only: the layer of cloud rises past at --line, with the ridge above it and the forest below. Same as uLine in shaders.ts */
+.film-forest { mask-image: linear-gradient(188deg, transparent calc(var(--line, 2) * 100% - 14%), #000 calc(var(--line, 2) * 100% + 14%)); }
+.film-cloud {
+  inset: 0 -15% auto;
+  height: 150cqh;
+  transform: translateY(calc(var(--line, 2) * 100cqh - 50%)) rotate(-7deg);
+  background:
+    url("/home/mist.avif") 30% 50% / auto 175cqh no-repeat,
+    linear-gradient(transparent 30%, var(--hwf-cloud) 45%, var(--hwf-lichen) 58%, transparent 72%);
+  mask-image: linear-gradient(transparent, #000 30% 70%, transparent);
+}
+
+/* Bright mist lies on the forest floor and becomes the reading area that follows */
+.film::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 62svh;
+  pointer-events: none;
+  background: linear-gradient(in oklab to top, var(--hwf-fog) 2%, color-mix(in oklab, var(--hwf-fog) 84%, transparent) 20%, color-mix(in oklab, var(--hwf-fog) 46%, transparent) 46%, color-mix(in oklab, var(--hwf-fog) 12%, transparent) 74%, transparent);
+}
+
+/* ---------- Words ---------- */
+.film-text {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100svh;
+  max-width: var(--hwf-frame);
+  margin-inline: auto;
+  padding: 6rem var(--hwf-gutter) clamp(1.75rem, 5svh, 3.5rem);
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(18rem, 25rem);
+  align-items: end;
+  justify-content: space-between;
+  column-gap: 4rem;
+}
+.film-words {
+  font: 400 min(9.7vw, 16.2svh, 11.5rem) / 1.01 var(--hwf-font-headline);
+  letter-spacing: 0.002em;
+  max-width: 6.3em;
+  min-width: 0;
+  overflow-wrap: break-word;
+  text-transform: uppercase;
+  text-wrap: wrap;
+}
+/* Cloud takes the words from below, so what is left always keeps its full contrast */
+.film-words, .film-side {
+  mask-image: linear-gradient(to top, transparent calc(var(--gone, 0) * 125% - 25%), #000 calc(var(--gone, 0) * 125%));
+}
+.film-words { padding-top: 0.35em; margin-top: -0.35em; }
+.film-words:lang(hi) { font-size: min(9.6vw, 18svh, 12.5rem); line-height: 1.14; max-width: 6.6em; letter-spacing: 0; }
+/* Each word is lit from the same moving point; --at is how far the word stands from the left of the stage */
+.film-word {
+  display: inline-block;
+  padding-block: 0.4em; /* the light is clipped to this box; Hindi vowel signs reach far above the line */
+  margin-block: -0.4em;
+  color: var(--hwf-cloud);
+  background: radial-gradient(circle 34cqw at calc(var(--sun, 0.3) * 100cqw - var(--at, 0px)) 30%, var(--hwf-cloud) 30%, var(--hwf-haze));
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.film-side p { color: var(--hwf-haze); font-size: clamp(1.1875rem, 1.45vw, 1.5rem); line-height: 1.42; text-wrap: pretty; margin-bottom: 1.5rem; }
+.film-side p:lang(hi) { line-height: 1.6; }
+
+@media (max-aspect-ratio: 4/5), (max-width: 52rem) {
+  .film-text { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-end; row-gap: 1.125rem; padding-bottom: max(1.5rem, env(safe-area-inset-bottom)); }
+  .film-words { font-size: min(21.6vw, 12svh, 9rem); max-width: 100%; }
+  .film-words:lang(hi) { font-size: min(20vw, 11svh, 9rem); max-width: 100%; }
+  .film-side p { margin-bottom: 1.125rem; max-width: 34ch; }
+}
+
+/* ---------- Nearer than the words ---------- */
+.film-veil, .film-branch { position: absolute; pointer-events: none; }
+.film-veil img, .film-branch img { width: 100%; max-width: none; height: auto; }
+.film-veil { width: 150cqw; bottom: -14cqh; left: 0; }
+.film-veil-a { opacity: 0.2; transform: translate(-46%, 0); }
+.film-veil-b { opacity: 0.1; transform: translate(40%, 0); }
+/* The branch hangs in from the right, over cloud and far slope: never in front of a letter */
+.film-branch { width: 30cqw; right: -13cqw; top: 17cqh; transform-origin: 100% 50%; }
+.film-branch-turn { transform: scaleX(-1); }
+@media (max-aspect-ratio: 4/5) {
+  .film-veil { width: 260cqw; }
+  .film-branch { width: 62cqw; right: -34cqw; top: 13cqh; }
+}
+.film-grain { inset: -64px; background: url("/home/grain.webp"); opacity: 0.3; }
+
+/* Before the opening: mist over the headline. Removed by Descent.tsx, or after four seconds by the page itself */
+[data-opening] .film-word { opacity: 0; }
+[data-opening] .film-veil-a { opacity: 0.95; transform: translate(4%, 0); }
+[data-opening] .film-veil-b { opacity: 0.95; transform: translate(-8%, 0); }
+
+/* ---------- Stills: reduced motion, "still pictures", or no script. Two pictures, one above the other ---------- */
+.film-after { display: none; }
+html:not([data-motion="moving"]) {
+  .film { height: auto; }
+  .film-stage { position: relative; height: 100svh; }
+  .film-after {
+    display: block;
+    position: relative;
+    height: 125svh;
+    margin-top: -16svh;
+    overflow: clip;
+    container-type: size;
+    mask-image: linear-gradient(transparent, #000 30%);
+  }
+}
