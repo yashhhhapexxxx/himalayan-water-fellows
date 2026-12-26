@@ -126,9 +126,10 @@ function Valley({ film: reel, pictures, shape, drops, onFirstFrame, onTooSlow }:
       if (++drawn === 2) onFirstFrame();
 
       // Draw fewer pixels before ever letting the film stutter; if that isn't enough, hand over to 2D.
-      if (drawn < 20 || delta > 250) return;
-      spent += delta;
-      if (++frames < 45) return;
+      // One long wait (a hidden tab) counts for little, but a device that is always this slow must get there too.
+      if (drawn < 20) return;
+      spent += Math.min(delta, 250);
+      if (++frames < 45 && spent < 3000) return;
       const average = spent / frames;
       frames = spent = 0;
       if (average < 23) return;

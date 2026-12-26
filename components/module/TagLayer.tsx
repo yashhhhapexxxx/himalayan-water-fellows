@@ -29,7 +29,8 @@ export function TagLayer({ ref, tags, words, ui, known, still, off, open, onOpen
   const root = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const last = useRef<TagSpot[]>([]);
-  const area = useRef<{ box: Box; avoid: Box[]; narrow: boolean; calls: number } | null>(null);
+  const area = useRef<{ box: Box; avoid: Box[]; narrow: boolean; calls: number; width: number; height: number; buttons: Map<string, HTMLElement>; sizes: Map<string, { w: number; h: number }> } | null>(null);
+  const rest = useRef(0);
   const placed = useRef(new Map<string, PlacedTag>());
   /** What the card shows; it keeps its words while it fades away */
   const [shown, setShown] = useState<string | null>(null);
@@ -47,25 +48,29 @@ export function TagLayer({ ref, tags, words, ui, known, still, off, open, onOpen
       if (box.top - frame.top < frame.height / 3) top = Math.max(top, box.bottom - frame.top);
       else bottom = Math.min(bottom, box.top - frame.top);
     }
-    const edge = 14;
-    return { box: { x: edge, y: top + 6, w: frame.width - edge * 2, h: Math.max(60, bottom - top - 16) }, avoid, narrow: frame.width < 720, calls: 0 };
+    const edge = 14, buttons = new Map([...el.querySelectorAll<HTMLElement>("[data-tag]")].map((b) => [b.dataset.tag!, b]));
+    const sizes = new Map([...buttons].map(([id, b]) => [id, { w: b.offsetWidth, h: b.offsetHeight }]));
+    return { box: { x: edge, y: top + 6, w: frame.width - edge * 2, h: Math.max(60, bottom - top - 16) }, avoid, narrow: frame.width < 720, calls: 0, width: el.clientWidth, height: el.clientHeight, buttons, sizes };
   };
 
-  const place = (spots: TagSpot[]) => {
+  const place = (spots: TagSpot[], settle = false) => {
     last.current = spots;
     const el = root.current;
     if (!el) return;
-    if (!area.current || area.current.calls++ > 20) area.current = measure();
-    const { box, avoid, narrow } = area.current;
-    const width = el.clientWidth, height = el.clientHeight;
-    const buttons = new Map([...el.querySelectorAll<HTMLElement>("[data-tag]")].map((b) => [b.dataset.tag!, b]));
+    // A paused scene stops reporting while a tag is still gliding, so it finishes its way here
+    clearTimeout(rest.current);
+    if (settle) area.current = null;
+    else rest.current = window.setTimeout(() => place(last.current, true), 200);
+    // Everything read from the page is read together, about once a second and never in between
+    if (!area.current || area.current.calls++ > 60) area.current = measure();
+    const { box, avoid, narrow, width, height, buttons, sizes } = area.current;
 
     // The open tag comes first and stays while its card is being read
     const wanted = off ? [] : spots
       .filter((s) => buttons.has(s.id) && (s.id === open || (s.visible && s.x > 0 && s.x < 1 && s.y > 0 && s.y * height < box.y + box.h + 24 && !avoid.some((a) => overlap(a, { x: s.x * width, y: s.y * height, w: 1, h: 1 })))))
       .sort((a, b) => Number(b.id === open) - Number(a.id === open))
       .slice(0, narrow ? 2 : 3)
-      .map((s) => ({ id: s.id, x: s.x * width, y: s.y * height, w: buttons.get(s.id)!.offsetWidth, h: buttons.get(s.id)!.offsetHeight, spot: placed.current.get(s.id)?.spot }));
+      .map((s) => ({ id: s.id, x: s.x * width, y: s.y * height, ...sizes.get(s.id)!, spot: placed.current.get(s.id)?.spot }));
 
     let result: PlacedTag[];
     if (open && wanted[0]?.id === open && card.current) {
@@ -75,7 +80,8 @@ export function TagLayer({ ref, tags, words, ui, known, still, off, open, onOpen
       const at: Box = narrow
         ? { x: box.x, y: box.y + box.h - size.h, ...size }
         : { x: Math.min(first.x, box.x + box.w - size.w), y: below + size.h <= box.y + box.h ? below : Math.max(box.y, first.y - 8 - size.h), ...size };
-      card.current.style.transform = `translate(${at.x}px, ${at.y}px)`;
+      card.current.style.translate = `${at.x}px ${at.y}px`;
+      card.current.style.transformOrigin = `${first.x + first.w / 2 - at.x}px ${first.y + first.h / 2 - at.y}px`;  // it grows out of its tag
       const main = narrow ? placeTags(wanted.slice(0, 1), box, [...avoid, at]) : [first];
       result = [...main, ...placeTags(wanted.slice(1), box, [...avoid, at, ...main])];
     } else result = placeTags(wanted, box, avoid);
@@ -88,12 +94,13 @@ export function TagLayer({ ref, tags, words, ui, known, still, off, open, onOpen
       line.toggleAttribute("data-on", Boolean(to));
       if (!to) { placed.current.delete(id); continue; }
       const from = placed.current.get(id);
-      const ease = from && !still ? 0.16 : 1;
+      const ease = from && !still && !settle ? 0.16 : 1;
       if (from) { to.x = from.x + (to.x - from.x) * ease; to.y = from.y + (to.y - from.y) * ease; }
       placed.current.set(id, to);
-      button.style.transform = `translate(${to.x.toFixed(1)}px, ${to.y.toFixed(1)}px)`;
+      button.style.translate = `${to.x.toFixed(1)}px ${to.y.toFixed(1)}px`;
       // The thin line runs from the point to the nearest part of the tag's edge
       const point = wanted.find((t) => t.id === id)!;
+      button.style.transformOrigin = `${(point.x - to.x).toFixed(0)}px ${(point.y - to.y).toFixed(0)}px`;  // it grows from the thing it names
       const endX = Math.max(to.x + 18, Math.min(to.x + to.w - 18, point.x));
       const endY = Math.max(to.y, Math.min(to.y + to.h, point.y));
       const dx = endX - point.x, dy = endY - point.y;
@@ -101,7 +108,7 @@ export function TagLayer({ ref, tags, words, ui, known, still, off, open, onOpen
       line.style.setProperty("--long", `${Math.hypot(dx, dy).toFixed(1)}px`);
     }
   };
-  useImperativeHandle(ref, () => place);
+  useImperativeHandle(ref, () => (spots: TagSpot[]) => place(spots));
 
   // A scene that is resting reports nothing, so opening a card or changing step places the tags again
   useLayoutEffect(() => {

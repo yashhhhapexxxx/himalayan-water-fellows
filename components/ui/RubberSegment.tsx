@@ -3,7 +3,6 @@
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { useRef } from "react";
-import { DURATION } from "@/theme/motion";
 
 type Props<T extends string> = { label: string; name: string; items: { value: T; label: string }[]; value: T; still: boolean; onChange: (value: T) => void };
 
@@ -25,7 +24,7 @@ export function RubberSegment<T extends string>({ label, name, items, value, sti
       if (!from || still) { edge.current = to; paint(); }
       else {
         const both = { t: Math.min(from.t, to.t), r: Math.min(from.r, to.r), b: Math.min(from.b, to.b), l: Math.min(from.l, to.l) };
-        gsap.timeline({ onUpdate: paint }).to(from, { ...both, duration: DURATION.touch, ease: "power3.out" }).to(from, { ...to, duration: DURATION.part, ease: "back.out(1.4)" }, "-=0.08");
+        gsap.timeline({ onUpdate: paint }).to(from, { ...both, duration: 0.12, ease: "power3.out" }).to(from, { ...to, duration: 0.18, ease: "power3.out" }, "-=0.04");
       }
       const watch = new ResizeObserver(() => { if (!gsap.isTweening(edge.current)) { Object.assign(edge.current!, goal()); paint(); } });
       watch.observe(top);

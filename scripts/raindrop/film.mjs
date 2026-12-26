@@ -4,7 +4,7 @@ import fs from "node:fs";
 const [,, out, w, h, fps, parts, q = "3d", lang = "en"] = process.argv; const dir = (process.env.OUT ?? "checks/") + out; fs.mkdirSync(dir, { recursive: true });
 (async () => {
   const b = await chromium.launch({ channel: "chromium", args: ["--ignore-gpu-blocklist"] }), p = await b.newPage({ viewport: { width: +w, height: +h }, isMobile: +w < 700, hasTouch: +w < 700, deviceScaleFactor: 1 });
-  await p.addInitScript((q) => { localStorage.setItem("hwf-all-beats", "1"); localStorage.setItem("hwf", JSON.stringify({ version: 1, settings: { lang: null, light: q === "2d", captions: true, scene: q }, progress: {} })); }, q);
+  await p.addInitScript((q) => { localStorage.setItem("hwf", JSON.stringify({ version: 1, settings: { lang: null, light: q === "2d", captions: true, scene: q }, progress: {} })); }, q);
   await p.goto(`http://localhost:3000/${lang}/learn/01-raindrop/#story`, { waitUntil: "load", timeout: 90000 }); await p.addStyleTag({ content: "nextjs-portal { display: none }" });
   while (!(await p.evaluate(() => !!document.querySelector(".pl-scene canvas")?.film))) await p.waitForTimeout(300); let n = 0;
   await p.evaluate(() => { const f = document.querySelector(".pl-scene canvas").film; f.pause(); f.play = () => f; });

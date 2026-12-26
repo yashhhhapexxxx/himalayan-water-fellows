@@ -30,6 +30,83 @@ for (const path of pages) {
   });
 }
 
+for (const lang of ["en", "hi"])
+  test(`Home (${lang}): the moving film opens without errors, with the main button clear`, async ({ page }) => {
+    const problems: string[] = [];
+    page.on("pageerror", (e) => problems.push(e.message));
+    page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
+    await page.goto(`/${lang}/`);
+    await expect(page.locator("html")).not.toHaveAttribute("data-opening", "");
+    await expect(page.locator(".film-side .pill")).toBeInViewport({ ratio: 1 });
+    // The veil lies in front of the button until the opening mist has parted
+    await expect.poll(() => page.locator(".film-veil-a").evaluate((el) => Number(getComputedStyle(el).opacity)), { timeout: 15_000 }).toBeLessThanOrEqual(0.21);
+    expect(problems).toEqual([]);
+  });
+
+test("the front page waits for a choice, puts the saved language first, and opens it", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("pageerror", (e) => problems.push(e.message));
+  page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
+  const pill = (lang: string) => page.locator(`[data-lang="${lang}"] a`);
+  /** The language whose button stands first on screen, whatever the order in the page */
+  const first = async () => {
+    const [en, hi] = [(await pill("en").boundingBox())!, (await pill("hi").boundingBox())!];
+    return en.y + en.x < hi.y + hi.x ? "en" : "hi";
+  };
+  await page.goto("/");
+  await expect(pill("en")).toBeInViewport({ ratio: 1 });
+  await expect(pill("hi")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".land-saved").locator("visible=true")).toHaveCount(0);
+  expect(await first()).toBe("en");
+
+  await pill("hi").click();
+  await expect(page).toHaveURL(/\/hi\/$/);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("hwf") ?? "{}").settings?.lang)).toBe("hi");
+  await page.goto("/");
+  await page.waitForTimeout(1000);
+  await expect(page).toHaveURL(/:\d+\/$/);
+  await expect(page.locator('[data-lang="hi"] .land-saved')).toBeVisible();
+  await expect(page.locator('[data-lang="en"] .land-saved')).toBeHidden();
+  expect(await first()).toBe("hi");
+  await pill("en").press("Enter");
+  await expect(page).toHaveURL(/\/en\/$/);
+  expect(problems).toEqual([]);
+});
+
+test("the front page is itself again after the browser's back button", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Himalayan Water Fellows" })).toHaveCount(1);
+  await page.locator('[data-lang="hi"] a').click();
+  await expect(page).toHaveURL(/\/hi\/$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/:\d+\/$/);
+  for (const cover of [".land-gold", ".land-mist"]) await expect(page.locator(cover)).toBeHidden();
+  await page.locator('[data-lang="en"] a').click();
+  await expect(page).toHaveURL(/\/en\/$/);
+});
+
+test("the front page: reduced motion shows the still and never asks for the film", async ({ page }) => {
+  const films: string[] = [];
+  page.on("request", (r) => r.url().endsWith(".mp4") && films.push(r.url()));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.waitForTimeout(1500);
+  expect(await page.locator(".land-film img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  expect(films).toEqual([]);
+  expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+  test("the front page's links work", async ({ page }) => {
+    for (const lang of ["en", "hi"]) {
+      await page.goto("/");
+      await page.locator(`[data-lang="${lang}"] a`).click();
+      await expect(page).toHaveURL(new RegExp(`/${lang}/$`));
+    }
+  });
+});
+
 test("no link leads nowhere", async ({ page, request }) => {
   const seen = new Set<string>();
   for (const path of pages.filter((p) => !p.includes("#"))) {
@@ -98,5 +175,8 @@ test("light mode stops the background movement and stays on", async ({ page }) =
 test("coming-soon lessons are not links", async ({ page }) => {
   await page.goto("/en/learn/");
   await expect(page.getByRole("listitem").filter({ hasText: "Coming soon" })).toHaveCount(25);
-  await expect(page.locator("main a[href*='/learn/']")).toHaveCount(1);
+  // The opening's button and the list's first row: both lead to the one lesson that is ready
+  const links = page.locator("main a[href*='/learn/']");
+  await expect(links).toHaveCount(2);
+  for (const link of await links.all()) await expect(link).toHaveAttribute("href", "/en/learn/01-raindrop/");
 });

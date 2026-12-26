@@ -36,7 +36,7 @@ export function NextStep({ ui, lessons, path }: { ui: UiText; lessons: Lesson[];
 export function MyWork({ ui, lessons }: { ui: UiText; lessons: Lesson[] }) {
   const { settings, progress } = useSaved();
   const { quality, light } = useQuality();
-  const [stage, setStage] = useState<"idle" | "asking" | "deleted" | "failed">("idle");
+  const [stage, setStage] = useState<"idle" | "asking" | "kept" | "deleted" | "failed">("idle");
   const started = lessons.filter((l) => progress[l.slug]?.length);
 
   return (
@@ -100,10 +100,10 @@ export function MyWork({ ui, lessons }: { ui: UiText; lessons: Lesson[] }) {
             {stage === "asking" ? (
               <div className="flex flex-wrap gap-3">
                 <button type="button" className="pill-quiet" data-main onClick={() => setStage(deleteEverything() ? "deleted" : "failed")}>{ui.deleteConfirm}</button>
-                <button type="button" autoFocus className="pill-quiet" onClick={() => setStage("idle")}>{ui.cancel}</button>
+                <button type="button" autoFocus className="pill-quiet" onClick={() => setStage("kept")}>{ui.cancel}</button>
               </div>
             ) : (
-              <button type="button" className="pill-quiet" onClick={() => setStage("asking")}>{ui.deleteButton}</button>
+              <button type="button" autoFocus={stage !== "idle"} className="pill-quiet" onClick={() => setStage("asking")}>{ui.deleteButton}</button>
             )}
             <p role="status" className="w-full font-semibold empty:hidden">
               {stage === "deleted" && ui.deleted}

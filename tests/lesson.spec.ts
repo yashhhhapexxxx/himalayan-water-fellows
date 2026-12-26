@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const STEPS = ["question", "story", "explore", "words", "check", "takeaway"];
 const lesson = (lang = "en") => `/${lang}/learn/01-raindrop/`;
@@ -11,7 +11,10 @@ const open = async (page: Page, step: string, lang = "en") => {
 };
 /** The number of the story part being shown, from the slider's spoken value. */
 const part = (page: Page) => page.getByRole("slider").getAttribute("aria-valuetext").then((t) => Number(t!.match(/\d+/)![0]));
-const played = (page: Page) => page.locator(".player").evaluate((el) => Number(getComputedStyle(el).getPropertyValue("--played")));
+const played = (page: Page) => page.locator(".pl-scrub").evaluate((el) => Number(getComputedStyle(el).getPropertyValue("--played")));
+
+/** The words of the part being shown; the last part's words may still be fading away beside them. */
+const caption = (page: Page) => page.locator(".pl-caption:not(.pl-gone)");
 
 /** A pretend device voice. `seconds` is how long each sentence takes. */
 const giveVoice = (page: Page, seconds: number) =>
@@ -88,6 +91,81 @@ test("every step moves the keyboard to its heading, and the lesson is saved", as
   expect(saved).toEqual(["question", "explore", "words", "check", "takeaway"]);
 });
 
+/** Moves with the Tab key alone, as a learner without a mouse does, and checks that the place reached can be seen. */
+const tabTo = async (page: Page, target: Locator) => {
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press("Tab");
+    if (await target.evaluateAll((els) => els.includes(document.activeElement as HTMLElement))) {
+      await expect(target).toBeInViewport({ ratio: 0.99 });
+      return;
+    }
+  }
+  throw new Error(`Tab never reached ${target}`);
+};
+
+test("the whole lesson can be finished with the keyboard alone, and is kept after a reload", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, "question");
+  const press = async (target: Locator, key = "Enter") => { await tabTo(page, target); await page.keyboard.press(key); };
+  const link = (name: string) => page.getByRole("link", { name, exact: true });
+  const at = (step: string) => expect(page.locator(`.player[data-step="${step}"] #step-title`)).toBeFocused();
+
+  await press(page.getByRole("button", { name: "Down the slope" }), "Space");
+  await press(link("Start the story"));
+  await at("story");
+  await press(page.getByRole("slider"), "End");
+  await expect(link("Next: Explore")).toBeVisible();
+  await page.locator("#step-title").focus();
+  await press(link("Next: Explore"));
+  await at("explore");
+  await press(link("Next: Words"));
+  await at("words");
+  await press(link("Next: Check"));
+  await at("check");
+  await press(page.getByRole("button", { name: "Into the soil" }), "Space");
+  await press(page.getByRole("button", { name: "Into a stream" }), "Space");
+  await press(page.getByRole("button", { name: "Next question" }));
+  await press(page.getByRole("button", { name: /influences how much water soaks in/ }), "Space");
+  await press(link("Next: Take away"));
+  await at("takeaway");
+  await press(link("Finish lesson"));
+  await expect(page).toHaveURL(/\/en\/learn\/$/);
+
+  await page.reload();
+  await expect(page.getByText("Finished", { exact: true })).toHaveCount(1);
+  await open(page, "explore");
+  await expect(page.locator(".pl-steps a[data-done]")).toHaveCount(6);
+});
+
+test("a tap on Next moves on, starts at the top and gives the new step the focus", async ({ page }) => {
+  await open(page, "explore");
+  for (const [name, step] of [["Next: Words", "words"], ["Next: Check", "check"]]) {
+    const next = page.getByRole("link", { name });
+    await expect(next).toBeInViewport({ ratio: 1 });
+    await next.click();
+    await expect(page.locator(`.player[data-step="${step}"] #step-title`)).toBeFocused();
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+  }
+  // Half a lesson is kept too, and the learner stays on the same step
+  await page.reload();
+  await expect(page.locator('.player[data-step="check"]')).toBeVisible();
+  await expect(page.locator(".pl-steps a[data-done]")).toHaveCount(2);
+});
+
+for (const lang of ["en", "hi"])
+  test(`the moving lesson has no errors on any step (${lang})`, async ({ page }) => {
+    const problems: string[] = [];
+    page.on("pageerror", (e) => problems.push(e.message));
+    page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
+    await open(page, "question", lang);
+    for (const step of [...STEPS.slice(1), "question"]) {
+      await page.locator(`.pl-steps a[href="#${step}"]`).click();
+      await expect(page.locator(`.player[data-step="${step}"]`)).toBeVisible();
+      await page.waitForTimeout(1200);
+    }
+    expect(problems).toEqual([]);
+  });
+
 test("the step line also moves the keyboard, forwards and back", async ({ page }) => {
   await page.goto(lesson());
   for (const step of [...STEPS.slice(1), "question"]) {
@@ -96,13 +174,39 @@ test("the step line also moves the keyboard, forwards and back", async ({ page }
   }
 });
 
+test("two quick presses end at the second step without passing back through the first", async ({ page }) => {
+  await open(page, "story");
+  const shown = await page.evaluate(async () => {
+    const steps: string[] = [], player = document.querySelector<HTMLElement>(".player")!;
+    new MutationObserver(() => steps.push(player.dataset.step!)).observe(player, { attributeFilter: ["data-step"] });
+    for (const step of ["words", "check"]) document.querySelector<HTMLElement>(`.pl-steps a[href="#${step}"]`)!.click();
+    await new Promise((done) => setTimeout(done, 1500));
+    return steps;
+  });
+  expect(shown).toEqual(["check"]);
+  await page.goBack();
+  await expect(page.locator('.player[data-step="words"]')).toBeVisible();
+});
+
+test("the skip link keeps the step", async ({ page }) => {
+  await open(page, "check");
+  await page.getByRole("link", { name: "Skip to main content" }).press("Enter");
+  await expect(page.locator("#main")).toBeFocused();
+  await page.waitForTimeout(500);
+  await expect(page.locator('.player[data-step="check"]')).toBeVisible();
+});
+
 test("switching language keeps the page and step, and is remembered", async ({ page }) => {
   await open(page, "explore");
   await page.getByRole("link", { name: "हिन्दी में सीखें" }).click();
   await expect(page).toHaveURL(/\/hi\/learn\/01-raindrop\/#explore$/);
   await expect(page.locator("#step-title")).toHaveText("आज़माएँ");
+  // The front page never sends anyone on; it only puts the saved language first and marks it
   await page.goto("/");
-  await expect(page).toHaveURL(/\/hi\/$/);
+  await page.waitForTimeout(1000);
+  await expect(page).toHaveURL(/:\d+\/$/);
+  await expect(page.locator('[data-lang="hi"] .land-saved')).toBeVisible();
+  await expect(page.locator('[data-lang="en"] .land-saved')).toBeHidden();
 });
 
 test("the story waits for Play, then plays, pauses, jumps and replays", async ({ page }) => {
@@ -119,7 +223,7 @@ test("the story waits for Play, then plays, pauses, jumps and replays", async ({
   await page.getByRole("button", { name: "Next part" }).click();
   await page.getByRole("button", { name: "Next part" }).click();
   expect(await part(page)).toBe(3);
-  await expect(page.locator(".pl-caption")).toHaveText(/In the forest/);
+  await expect(caption(page)).toHaveText(/In the forest/);
   await page.getByRole("button", { name: "Previous part" }).click();
   expect(await part(page)).toBe(2);
   await page.getByRole("slider").press("End");
@@ -179,24 +283,42 @@ test("a tag opens one card, pauses the story, and closes with Escape", async ({ 
 });
 
 test("tags stay on screen, apart, and off the words", async ({ page }) => {
+  test.setTimeout(180_000);
   await open(page, "story");
-  const next = page.getByRole("button", { name: "Next part" });
-  for (let i = 0; i < 14; i++) {
-    if (i) await next.click();
-    await page.waitForTimeout(1200);
-    const wrong = await page.evaluate(() => {
-      const boxes = [...document.querySelectorAll(".tag[data-on]")].map((el) => el.getBoundingClientRect());
-      const dock = document.querySelector(".pl-dock")!.getBoundingClientRect();
-      const meet = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-      return boxes.filter((a, n) => a.left < 0 || a.right > innerWidth || a.top < 56 || meet(a, dock) || boxes.slice(n + 1).some((b) => meet(a, b))).length + (boxes.length > (innerWidth < 720 ? 2 : 3) ? 100 : 0);
+  const slider = page.getByRole("slider");
+  let seen = 0;
+  // Every third second of the whole story: a tag comes in the middle of a part, not at its start
+  for (let second = 3; second <= 135; second += 3) {
+    for (let i = 0; i < 3; i++) await slider.press("ArrowRight");
+    await page.waitForTimeout(600);
+    const look = () => page.evaluate(() => {
+      const name = (el: Element) => el.textContent!.slice(0, 20);
+      const meet = (one: Element, two: Element) => {
+        const a = one.getBoundingClientRect(), b = two.getBoundingClientRect();
+        return a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      };
+      const tags = [...document.querySelectorAll(".tag[data-on]")];
+      // Every piece that holds words or controls; the open picture between them is where tags belong
+      const pieces = [...document.querySelectorAll(".hang, .pl-steps ol, .pl-status span, .pl-panel, .pl-bar")];
+      const wrong = tags.flatMap((tag, n) => {
+        const box = tag.getBoundingClientRect();
+        const off = box.left < 0 || box.right > innerWidth || box.top < 56 || box.bottom > innerHeight;
+        return [...(off ? [`${name(tag)} is off screen`] : []), ...[...tags.slice(n + 1), ...pieces].filter((other) => meet(tag, other)).map((other) => `${name(tag)} covers ${other.className}: ${name(other)}`)];
+      });
+      if (tags.length > (innerWidth < 720 ? 2 : 3)) wrong.push(`${tags.length} tags at once`);
+      return { found: tags.length, wrong };
     });
-    expect(wrong, `part ${i + 1}`).toBe(0);
+    seen += (await look()).found;
+    // A tag may glide out of the way for a moment, but it must get there
+    await expect.poll(async () => (await look()).wrong, { message: `second ${second}`, timeout: 3000 }).toEqual([]);
   }
+  expect(seen, "tags seen in the whole story").toBeGreaterThan(5);
 });
 
 test("Explore: each choice changes the result, routes fit the surface, and all of it resets", async ({ page }) => {
+  test.setTimeout(180_000); // without a graphics chip the 3D picture draws about once a second, and every click waits for it
   await open(page, "explore");
-  const result = page.locator(".pl-caption");
+  const result = caption(page);
   const seen = new Set<string>();
   for (const surface of ["Forest", "Field", "Road", "Roof"])
     for (const rain of ["Light", "Heavy"]) {
@@ -234,7 +356,7 @@ test("About holds the legend, the whole story and the captions switch", async ({
   await about.getByRole("switch", { name: "Captions" }).press("Space");
   await page.keyboard.press("Escape");
   await expect(about).toBeHidden();
-  await expect(page.locator(".pl-caption")).toHaveCount(0);
+  await expect(caption(page)).toHaveCount(0);
 });
 
 test("reduced motion shows the story as pictures to step through", async ({ page }) => {
@@ -243,7 +365,8 @@ test("reduced motion shows the story as pictures to step through", async ({ page
   await expect(page.getByRole("button", { name: "Next picture" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Play", exact: true })).toHaveCount(0);
   for (let i = 0; i < 13; i++) await page.getByRole("button", { name: "Next picture" }).click();
-  await expect(page.locator(".pl-caption")).toHaveText(/Different drops take different routes/);
+  await expect(caption(page)).toHaveText(/Different drops take different routes/);
+  await expect(page.locator(".pl-gone").locator("visible=true"), "the last part's words lie under the new ones").toHaveCount(0);
   await expect(page.getByRole("link", { name: "Next: Explore" })).toBeVisible();
   expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
 });

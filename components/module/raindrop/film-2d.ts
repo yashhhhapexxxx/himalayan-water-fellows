@@ -1,9 +1,15 @@
 import type { Screen } from "./film-3d";
 import type { Art } from "./pictures";
-import type { Frame, Pic, Shot } from "./story";
+import type { Bead, Frame, Pic, Shot } from "./story";
 
 /** How many points across the water is worked out at. The pictures themselves stay sharp. */
 const POINTS = 620;
+/** Two joining drops (kind 9, see `pair` in story.ts) as three simple shapes: a neck, the second drop, and ours on top. Here the neck's w and h are the two sizes, and extra is how far apart they are. */
+const apart = (d: Bead): Bead | Bead[] => {
+  if (d.kind !== 9) return d;
+  const r = d.w / 2.2, far = (Math.floor(d.extra) / 100) * r, r2 = (d.extra % 1) * 2 * r, ball = { ...d, turn: 0, kind: 0, extra: 0 };
+  return [{ ...d, w: r, h: r2, extra: far }, { ...ball, x: d.x + Math.cos(d.turn) * far, y: d.y + Math.sin(d.turn) * far, w: r2, h: r2 }, { ...ball, w: r, h: r }];
+};
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const page = () => { const c = document.createElement("canvas"); return [c, c.getContext("2d", { willReadFrequently: false })!] as const; };
 
@@ -92,16 +98,17 @@ export function open2d(canvas: HTMLCanvasElement): Screen {
           ctx.globalAlpha = 0.25 + 0.45 * near; ctx.lineWidth = Math.max(0.8, (0.0008 + 0.002 * near) * H); ctx.beginPath(); ctx.moveTo(u * W, v * H); ctx.lineTo(u * W - long * 0.08, v * H - long); ctx.stroke();
         }
       }
-      for (const d of frame.beads) {
-        const x = W / 2 + d.x * H, y = H / 2 + d.y * H, joined = d.kind === 9, size = joined ? H / 2.2 : H, w = d.w * size, h = d.h * size, water = d.kind < 2 || joined;
+      for (const d of frame.beads.flatMap(apart)) {
+        const x = W / 2 + d.x * H, y = H / 2 + d.y * H, w = d.w * H, h = d.h * H, water = d.kind < 2;
         ctx.save(); ctx.translate(x, y); ctx.rotate(d.turn); ctx.globalAlpha = clamp01(d.a);
-        if (d.kind === 2) {
+        if (d.kind === 9) {   // the neck of water between two drops that are joining; both drops are drawn over its ends
+          const far = d.extra * H, end = far - h * 0.2, waist = h * (0.35 + 0.6 * clamp01((w + h - far) / (h * 1.2))), y1 = Math.min(h, w * 0.9), x1 = Math.sqrt(w * w - y1 * y1);
+          if (end > x1) { ctx.beginPath(); ctx.moveTo(x1, -y1); ctx.quadraticCurveTo((x1 + end) / 2, -waist * 0.7, end, -h * 0.97); ctx.lineTo(end, h * 0.97); ctx.quadraticCurveTo((x1 + end) / 2, waist * 0.7, x1, y1); ctx.fillStyle = "#6e9db6"; ctx.fill(); }
+        } else if (d.kind === 2) {
           ctx.beginPath(); ctx.ellipse(0, 0, w * 0.82, h * 0.72, 0, 0, 7); ctx.globalAlpha *= 0.86; ctx.fillStyle = d.extra > 1.5 ? "#d9bd9b" : d.extra > 0.5 ? "#c2e0ee" : "#dcf0f8"; ctx.fill(); ctx.strokeStyle = "rgba(40,85,110,.45)"; ctx.lineWidth = Math.max(0.7, h * 0.12); ctx.stroke();
         } else if (water) {
           ctx.beginPath();
-          if (joined) { const far = (Math.floor(d.extra) / 100) * w, r2 = (d.extra % 1) * 2 * w; ctx.arc(0, 0, w, 0, 7); ctx.moveTo(far + r2, 0); ctx.arc(far, 0, r2, 0, 7); const tilt = Math.asin(Math.min(0.9, (0.8 * r2) / w)), x1 = w * Math.cos(tilt), y1 = w * Math.sin(tilt), mid = (x1 + far) / 2, neck = r2 * 0.55;
-            if (far > x1 && far < w + r2 * 1.02) { ctx.moveTo(x1, -y1); ctx.quadraticCurveTo(mid, -neck, far, -r2); ctx.lineTo(far, r2); ctx.quadraticCurveTo(mid, neck, x1, y1); } }
-          else { ctx.ellipse(0, 0, w, h, 0, Math.PI, 0); ctx.ellipse(0, 0, w, h * (d.extra > 0 ? 1 - 0.25 * d.extra : 1), 0, 0, Math.PI); }
+          ctx.ellipse(0, 0, w, h, 0, Math.PI, 0); ctx.ellipse(0, 0, w, h * (d.extra > 0 ? 1 - 0.25 * d.extra : 1), 0, 0, Math.PI);
           if (h < 3.5) { ctx.fillStyle = d.kind === 1 ? "#a98360" : "#c4e4f2"; ctx.fill(); ctx.strokeStyle = "rgba(30,70,95,.55)"; ctx.lineWidth = 0.8; ctx.stroke(); ctx.restore(); continue; }
           ctx.save(); ctx.clip();
           const s = behind.width / W, span = Math.max(h * 4, H * 0.1); ctx.scale(-1, -1);   // a drop shows what is behind it upside down

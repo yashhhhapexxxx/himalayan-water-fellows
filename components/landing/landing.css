@@ -1,0 +1,119 @@
+/* The front page, after 21st.dev's "Prisma Hero": its film, colours, proportions and motion. Finished here before any script runs. */
+
+.land {
+  --cream: #e1e0cc;
+  --black: #000;
+  --gold: #e8b48c;
+  --gutter: clamp(1rem, 4.2vw, 5.25rem);
+  height: 100svh;
+  min-height: 21rem;
+  padding: 0.75rem clamp(0.5rem, 1vw, 1.25rem);
+  background: var(--black);
+  color: var(--cream);
+  font-family: var(--font-landing), var(--font-landing-hindi), sans-serif;
+}
+html:has(.land) { background: #000; }
+.land-frame { position: relative; height: 100%; overflow: clip; border-radius: 1rem; background: var(--black); }
+@media (min-width: 48rem) { .land-frame { border-radius: 2rem; } }
+
+/* ---------- Film ---------- */
+.land-film, .land-grain, .land-shade { position: absolute; inset: 0; pointer-events: none; }
+.land-film :is(img, video) { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; object-fit: cover; }
+.land-film video { opacity: 0; }
+.land-film video[data-on] { opacity: 1; }
+.land-grain {
+  opacity: 0.7;
+  mix-blend-mode: overlay;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* The original's two gradients, and a deeper corner so the small text reads over the bright cloud */
+.land-shade { background: radial-gradient(ellipse 48% 60% at 86% 88%, rgb(0 0 0 / 0.55) 30%, transparent), linear-gradient(rgb(0 0 0 / 0.3), transparent 50%, rgb(0 0 0 / 0.6)); }
+
+/* ---------- Menu ---------- */
+.land-menu {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: clamp(0.5rem, 3.4vw, 3.5rem);
+  padding: 0 clamp(1rem, 2.2vw, 2rem) 0.125rem;
+  transform: translateX(-50%);
+  border-radius: 0 0 1.5rem 1.5rem;
+  background: var(--black);
+  color: color-mix(in srgb, var(--cream) 80%, var(--black));
+  font-size: clamp(0.875rem, 1.15vw, 1.3125rem);
+  white-space: nowrap;
+}
+.land-menu a { display: grid; min-width: 2.75rem; min-height: 2.75rem; place-items: center; transition: color var(--hwf-touch); }
+.land-menu a:hover { color: var(--cream); }
+.land-menu a:lang(hi), .land-pill:lang(hi) > span:first-child { font-size: 1.1em; }
+
+/* ---------- Words ---------- */
+.land-text {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: minmax(0, 66fr) minmax(0, 34fr);
+  align-items: end;
+  padding-inline: var(--gutter) clamp(1rem, 3vw, 4rem);
+}
+/* The original's 20vw word, sized so that this longer one fills the same place with the same gap to the text: it is 3.53 times its letter size */
+.land-text h1 { min-width: 0; padding-bottom: 0.07em; font: 400 min(15.3vw, 44svh) / 1.02 var(--font-landing), sans-serif; letter-spacing: -0.07em; }
+.land-word { display: inline-block; margin-left: -0.055em; }
+.land-side { padding-bottom: clamp(1.5rem, 3.6vw, 4rem); padding-left: 0.5rem; }
+.land-side p { font-size: clamp(1.0625rem, 1.5vw, 1.875rem); line-height: 1.35; text-wrap: balance; }
+.land-side p span { display: block; color: color-mix(in srgb, var(--cream) 80%, var(--black)); }
+.land-side p + p { margin-top: 0.8em; }
+.land-side ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; max-width: 23rem; margin-top: clamp(1.125rem, 2vw, 2.25rem); reading-flow: grid-order; }
+.land-pill {
+  display: flex;
+  height: 3rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.25rem 0.25rem 1.25rem;
+  border-radius: 99px;
+  background: var(--cream);
+  color: var(--black);
+  font-size: clamp(1rem, 1.28vw, 1.5rem);
+  line-height: 1.2;
+}
+.land-go { margin-left: auto; display: grid; width: 2.5rem; height: 2.5rem; flex: none; place-items: center; border-radius: 99px; background: var(--black); color: var(--cream); transition: transform var(--hwf-part) var(--hwf-ease-water); }
+.land-pill:hover .land-go { transform: scale(1.1); }
+.land a:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; border-radius: 99px; }
+.land-menu a:focus-visible { outline-offset: -4px; }
+
+/* A returning learner's language comes first, with a tick */
+.land-saved { display: none; }
+[data-saved="en"] [data-lang="en"], [data-saved="hi"] [data-lang="hi"] { order: -1; }
+[data-saved="en"] [data-lang="en"] .land-saved, [data-saved="hi"] [data-lang="hi"] .land-saved { display: block; }
+
+@media (max-aspect-ratio: 4/5), (max-width: 44rem) {
+  .land-text { display: block; padding-inline: 1rem; }
+  .land-text h1 { font-size: min((100vw - 3rem) / 3.5, 30svh); }
+  .land-side { padding: 0.75rem 0 1.25rem; }
+  .land-side ul { max-width: none; }
+  .land-menu { width: calc(100% - 1.5rem); justify-content: space-between; }
+}
+/* Small screens put the words over brighter parts of the film */
+@media (max-aspect-ratio: 4/5) and (max-height: 48rem) {
+  .land-shade { background: linear-gradient(rgb(0 0 0 / 0.3), transparent 38%, rgb(0 0 0 / 0.6) 56%, rgb(0 0 0 / 0.68)); }
+}
+@media (max-height: 30rem) and (orientation: landscape) {
+  .land-shade { background: linear-gradient(to left, rgb(0 0 0 / 0.72) 34%, transparent 60%), linear-gradient(rgb(0 0 0 / 0.3), transparent 50%, rgb(0 0 0 / 0.6)); }
+  .land-side { padding-bottom: 1rem; }
+}
+
+/* ---------- Arriving: the word rises, then the text, then the buttons ---------- */
+.land-word { animation: land-rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.land-lines { animation: land-rise 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.5s both; }
+.land-side ul { animation: land-rise 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.7s both; }
+@keyframes land-rise { from { opacity: 0; transform: translateY(20px); } }
+
+/* ---------- Leaving ---------- */
+.land-gold, .land-mist { position: fixed; z-index: 3; inset: 0; visibility: hidden; overflow: clip; }
+.land-gold { background: radial-gradient(ellipse at 74% 40%, color-mix(in oklab, var(--gold) 55%, var(--hwf-cloud)), var(--gold) 45%, color-mix(in oklab, var(--gold) 62%, #5a463c)); }
+.land-mist { background: linear-gradient(in oklab, var(--hwf-cloud), var(--hwf-haze) 40%, var(--hwf-mist)); }
+.land-mist i { position: absolute; inset: 0 -30%; background: url("/home/mist.avif") center / 100% 100%; }
+.land-mist i + i { inset: 30% -50% -30% -10%; }

@@ -3,7 +3,7 @@ import json, sys, os
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ni
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.environ.get("SITE_ROOT", os.path.expanduser("~/simulation/")); SITE = ROOT + "public/raindrop/"; PLACES = ROOT + "components/module/raindrop/places.json"; os.makedirs(SITE, exist_ok=True)
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(os.environ.get("SITE_ROOT", HERE + "/../.."), ""); SITE = ROOT + "public/raindrop/"; PLACES = ROOT + "components/module/raindrop/places.json"; os.makedirs(SITE, exist_ok=True)
 SMALL = 1100   # width of the pictures for phones
 steps = lambda a, lo, hi: np.clip((a - lo) / (hi - lo), 0, 1)
 smooth = lambda a, lo, hi: (lambda t: t * t * (3 - 2 * t))(steps(a, lo, hi))
@@ -65,7 +65,7 @@ def way(pre, W, to, n=30):
 def cloud():
     pic("sky", load("sky"), 80); first()
     for i in range(4):
-        a = np.asarray(Image.open(f"{HERE}/out/puff-{i}.png"), np.float64) / 255; b = ni.zoom(a, (640 / a.shape[1],) * 2 + (1,), order=1); pic(f"puff-{i}", b, 60, 400)
+        a = np.asarray(Image.open(f"{HERE}/out/puff-{i}.png"), np.float64) / 255; b = ni.zoom(a, (640 / a.shape[1],) * 2 + (1,), order=1); pic(f"puff-{i}", b, 60, 400); [os.remove(f"{SITE}puff-{i}.{t}") for t in ("avif", "webp")]   # they fly past, so the small size is enough
 
 def wetted(d, dark=.78, sat=1.16, gloss=.30):
     """Wet earth is darker and richer, and its small bumps catch the light."""

@@ -109,7 +109,7 @@ button.lesson-row { cursor: default; }
   .phase-side h3, .phase-side h3:lang(hi), .valley-title, .valley-title:lang(hi) { font-size: min(14vw, 5rem); }
   .phase-side .phase-question { display: none; }
   /* One column, so one bank of mist: the heading's joins the list's */
-  .phase-side { position: relative; }
+  .phase-side { position: relative; top: auto; }
   .phase > ol::before { inset: -1.5rem -100vmax -5rem; opacity: 0.9; mask-image: linear-gradient(#000 calc(100% - 5rem), transparent); }
   .phase-side::before { inset: -6rem -100vmax 0; opacity: 0.9; mask-image: linear-gradient(transparent, #000 6rem); }
   .lesson-row { grid-template-columns: 2rem minmax(0, 1fr) auto; column-gap: 0.625rem; min-height: 3rem; }

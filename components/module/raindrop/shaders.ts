@@ -197,7 +197,7 @@ export const beadFragment = /* glsl */ `
       c = mix(through, vec3(.62, .82, .95), .16) * (1.12 - .80 * dark) ; c = mix(c, vec3(.22, .47, .66), dark * .46);
       c += vec3(.72, .86, .94) * .62 * smoothstep(.50, .90, r) * smoothstep(.05, 1., p.y) * (1. - smoothstep(.93, 1., r));          // light gathered low in the drop
       float spark = exp(-dot(p - vec2(-.34, -.46), p - vec2(-.34, -.46)) * 46.) * 1.25 + .6 * exp(-dot((p - vec2(.42, .52)) * vec2(1., 1.6), (p - vec2(.42, .52)) * vec2(1., 1.6)) * 34.);
-      c += vec3(1.) * spark + vec3(1.15) * smoothstep(.865, .93, r) * (1. - smoothstep(.955, .985, r)) * smoothstep(.030, .045, half_.y);   // a large drop has a bright rim, so it stands out
+      c += vec3(1.) * spark + vec3(.95) * smoothstep(.885, .94, r) * (1. - smoothstep(.95, .985, r)) * (.16 + .84 * pow(abs(dot(p / max(r, .01), vec2(-.55, -.835))), 2.5)) * smoothstep(.030, .045, half_.y);   // the sky and the ground light the edge of a large drop, so it stands out
       if (kind > 1.5 && kind < 2.5) {
         // A streak of brighter water, thin at both ends and fading behind
         float lead = clamp(vP.x * .5 + .5, 0., 1.), thin = vP.y / (.12 + .78 * sin(3.1416 * clamp(lead, .02, .98))); shape = smoothstep(1., .35, abs(thin)) * (.35 + .65 * smoothstep(0., .6, lead)) * smoothstep(1.04, .72, r);
@@ -223,10 +223,10 @@ export const beadFragment = /* glsl */ `
       vec3 through = stage(vAt + vec2(vP.x * .04, (folds - .5) * .07), 2.), sky = stage(vec2(vAt.x, .12), 6.);
       float lit = clamp(side * .8 + rim + smoothstep(.58, .8, folds) * body * .6, 0., 1.);
       c = mix(through * .86, sky * .9 + .14, lit * .7); a *= clamp(body * (.32 + .3 * folds) + side * .5 + rim * .8, 0., 1.);
-    } else if (kind < 6.5) {
+    } else {
       // One dash of a possible route
       float cap = length(vec2(max(abs(vP.x) * vSize.x - vSize.x + vSize.y, 0.), vP.y * vSize.y)) / vSize.y; a *= 1. - smoothstep(.72, 1.02, cap); c = mix(vec3(.10, .20, .27), vec3(.90, .97, 1.), 1. - smoothstep(.42, .66, cap));
-    } else { a *= smoothstep(1.1, .2, length(vP)); c = vec3(.10, .065, .04); }   // wet shadow under a drop, and the small crater
+    }
     gl_FragColor = vec4(c * a, a);
   }
 `;

@@ -180,6 +180,14 @@ export function Valley({ scene, children }: { scene: "forest" | "rain"; children
     { scope: root, dependencies: [moving, light], revertOnUpdate: true },
   );
 
+  // Saved progress and an opened question make the page longer: measure again, or words fade in the wrong place
+  useEffect(() => {
+    const measure = gsap.delayedCall(0.2, () => ScrollTrigger.refresh(true)).pause();
+    const watch = new ResizeObserver(() => measure.restart(true));
+    watch.observe(root.current!);
+    return () => { watch.disconnect(); measure.kill(); };
+  }, []);
+
   // 2D: the same photographs in the same places, also shown until 3D has drawn its first frame
   useGSAP(
     () => {

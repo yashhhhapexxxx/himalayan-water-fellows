@@ -1,6 +1,8 @@
 export const en = {
   site: "Himalayan Water Fellows",
   siteDescription: "Short, visual lessons about mountain water and springs, in English and Hindi.",
+  frontAsk: "Where does mountain water go?",
+  frontInvite: "Follow one raindrop and find out.",
   skip: "Skip to main content",
   menu: "Main menu",
   learn: "Learn",

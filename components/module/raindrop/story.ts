@@ -22,7 +22,7 @@ const shapeOf = (shot: Shot) => (shot === "soil" ? places.soil.shape : 1.6);
 export type Pic = { shot: Shot | null; view: [x: number, y: number, w: number, h: number]; wet: number; flow: number; sun: number; drain: number; sheet: number; haze: number; trail: number;
   /** Water of a drop lying on the soil: where, half its width (shares of the picture's width), and how high */
   pool: [x: number, half: number, high: number] };
-/** Kinds: 0 clear water, 1 muddy, 2 a part of the water underground, 3 vapour mark, 4 ripple, 5 splash, 6 dash, 7 wet shadow, 9 two droplets joining (see `pair`). Sizes are half widths, in screen heights. */
+/** Kinds: 0 clear water, 1 muddy, 2 a part of the water underground, 3 vapour mark, 4 ripple, 5 splash, 6 dash, 9 two droplets joining (see `pair`). Sizes are half widths, in screen heights. */
 export type Bead = { x: number; y: number; w: number; h: number; turn: number; a: number; kind: number; extra: number };
 export type Puff = { x: number; y: number; w: number; a: number; shape: number; flip: number; grey: number };
 export type Frame = {
@@ -44,16 +44,22 @@ const luck = (n: number) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453;
 type Stop = [t: number, x: number, y: number, wide: number, tall: number, up?: number, px?: number, py?: number];
 /** In Explore a phone shows the picture only above a tall panel. These views keep what the words name in that band; their lower part may run past the picture, behind the panel. Set only while `explore` works out a frame. */
 let lifted = false;
-const LIFTED: Partial<Record<Shot, [x: number, top: number, high: number]>> = { forest: [0.50, 0, 1.3], field: [0.58, 0.20, 1.12], road: [0.62, 0.09, 1.15], roof: [0.53, 0.01, 1.3], cut: [0.735, 0.33, 1.12], rock: [0.52, 0.10, 1.2], tree: [0.50, 0.04, 1.28] };
+const LIFTED: Partial<Record<Shot, [x: number, top: number, high: number]>> = { forest: [0.50, 0, 1.3], field: [0.64, 0.20, 1.12], road: [0.62, 0.09, 1.15], roof: [0.53, -0.07, 1.3], cut: [0.735, 0.25, 1.12], rock: [0.52, 0.10, 1.2], tree: [0.50, 0.04, 1.28] };
 function camera(shot: Shot, stops: Stop[], t: number, aspect: number): Pic["view"] {
   const near = lifted && LIFTED[shot];
   if (near) { const w = (near[2] * aspect) / shapeOf(shot); return [near[0] - w / 2, near[1], w, near[2]]; }
-  let i = stops.findIndex((s) => s[0] > t); if (i < 0) i = stops.length;
-  const from = stops[Math.max(0, i - 1)], to = stops[Math.min(stops.length - 1, i)], k = from === to ? 0 : ramp(t, from[0], to[0]);
-  const at = (n: number) => mixed(from[n] as number, to[n] as number, k), shape = shapeOf(shot);
-  const wideness = clamp01((aspect - 0.6) / 0.8), share = Math.exp(mixed(Math.log(at(4)), Math.log(at(3)), wideness));
-  const w = Math.min(share, 1, aspect / shape), h = (w * shape) / aspect, up = mixed(from[5] ?? 0.4, to[5] ?? 0.4, k) - (lifted ? 0.16 : 0);
-  const spot = (n: 1 | 2) => { const own = (s: Stop) => mixed(s[n === 1 ? 6 : 7] ?? s[n], s[n], wideness); return mixed(own(from), own(to), k); };
+  const shape = shapeOf(shot);
+  // One curve through all the stops: the camera eases away from the first, passes the others without stopping, and settles at the last
+  const glide = (read: (s: Stop) => number) => {
+    let i = 0; while (i < stops.length - 1 && stops[i + 1][0] <= t) i++;
+    if (i === stops.length - 1 || t <= stops[0][0]) return read(stops[i]);
+    const slope = (n: number) => { if (n <= 0 || n >= stops.length - 1) return 0; const a = (read(stops[n]) - read(stops[n - 1])) / (stops[n][0] - stops[n - 1][0]), b = (read(stops[n + 1]) - read(stops[n])) / (stops[n + 1][0] - stops[n][0]); return a * b <= 0 ? 0 : (2 * a * b) / (a + b); };
+    const long = stops[i + 1][0] - stops[i][0], u = (t - stops[i][0]) / long, a = read(stops[i]), b = read(stops[i + 1]);
+    return a * (1 + 2 * u) * (1 - u) ** 2 + slope(i) * long * u * (1 - u) ** 2 + b * u * u * (3 - 2 * u) + slope(i + 1) * long * u * u * (u - 1);
+  };
+  const wideness = clamp01((aspect - 0.6) / 0.8), share = Math.exp(glide((s) => mixed(Math.log(s[4]), Math.log(s[3]), wideness)));
+  const w = Math.min(share, 1, aspect / shape), h = (w * shape) / aspect, up = glide((s) => s[5] ?? 0.4) - (lifted ? 0.16 : 0);
+  const spot = (n: 1 | 2) => glide((s) => mixed(s[n === 1 ? 6 : 7] ?? s[n], s[n], wideness));
   return [Math.min(1 - w, Math.max(0, spot(1) - w / 2)), Math.min(1 - h, Math.max(0, spot(2) - h * up)), w, h];
 }
 
@@ -92,7 +98,7 @@ function pair(tools: Tools, x: number, y: number, r: number, towards: number, fa
 
 /** When each droplet touches ours, how big it is, and which side it comes from. Ours is the one in the middle; at first it is no larger than the rest. */
 const JOINS: [at: number, r: number, from: number][] = [[0.8, 0.021, 2.7], [1.5, 0.023, 0.4], [2.2, 0.027, 4.0], [2.9, 0.028, 5.6], [3.55, 0.032, 1.6], [4.2, 0.033, 3.3], [4.85, 0.037, 0.1], [5.5, 0.038, 2.3], [6.1, 0.041, 4.9], [6.7, 0.042, 1.1]];
-const FALLS = 7.5, START = 0.025, MIDDLE = -0.08, JOINING = 0.42;
+const FALLS = 7.6, START = 0.025, MIDDLE = -0.08, JOINING = 0.42;
 export const HERO = 0.072;
 
 const cloud: Beat = (t, frame, tools, { aspect, clock }) => {
@@ -121,8 +127,9 @@ const cloud: Beat = (t, frame, tools, { aspect, clock }) => {
     size += r ** 3 * ramp(t, at, at + JOINING);
     if (t > at + JOINING * 0.6) { const s = t - at - JOINING * 0.6; shake += 0.20 * Math.exp(-s * 4.2) * Math.sin(s * 17); turn = from; }
   }
-  const mine = Math.cbrt(size) * small, wide = shake * Math.abs(Math.cos(turn)) - shake * 0.5 + 0.06 * ramp(fall, 0, 0.8);
-  const y = MIDDLE + 0.012 * ramp(t, FALLS - 0.5, FALLS - 0.1) + ramp(fall, 0, 0.9) * 0.10 - ramp(fall, 1.0, 2.6) * 0.10;
+  const mine = Math.cbrt(size) * small, sag = ramp(t, FALLS - 0.65, FALLS), wide = shake * Math.abs(Math.cos(turn)) - shake * 0.5 + 0.05 * sag * (1 - ramp(fall, 0, 0.25)) - 0.05 * ramp(fall, 0.05, 0.35) * (1 - ramp(fall, 0.45, 1.1)) + 0.07 * ramp(fall, 0.5, 1.2);
+  // It grows heavy and sags, holds for a breath, then drops, faster and faster, until we fall beside it
+  const drops = Math.min(1, fall / 0.75), y = MIDDLE + 0.018 * sag + 0.13 * drops * drops * (1 - ramp(fall, 0.7, 2.4));
   let joining = false;
   for (const [i, [at, r, from]] of JOINS.entries()) {
     // It drifts, then the last little way closes quickly, a neck opens, and ours swallows it
@@ -166,7 +173,7 @@ function landings(tools: Tools, pic: Pic, all: Landing[], s: number) {
   let high = 0, x = all[0][0], half = 0;
   all.forEach(([at, r0, when, soakFor], n) => {
     const p = tools.on(pic, groundAt(at)), r = tools.long(pic, r0), u = s - when;
-    if (u < 0) { if (u > -1.3) drop(tools, p.x, p.y - r * 0.9 + u * 0.85 - u * u * 0.2, r, s + n); return; }
+    if (u < 0) { if (u > -1.1) drop(tools, p.x, p.y - r * 0.9 + 0.92 * u + 0.36 * u * u, r, s + n, { }, -0.05 * ramp(u, -0.5, -0.05)); return; }
     const left = 1 - ramp(u, 0.5, soakFor), flat = 1 - Math.exp(-u * 6) * Math.cos(u * 10), mine = left * 0.40 * (r0 / 0.031);
     if (mine > high) { high = mine * mixed(1.9, 1, clamp01(flat)); x = at; half = r0 * mixed(0.9, 1.75, clamp01(flat)) * (0.55 + 0.45 * left); }
     for (let i = 0; i < 14; i++) {   // the bits thrown up when it breaks
@@ -260,6 +267,7 @@ const LOOK: Record<Surface, Stop[]> = {
 const slice = (surface: Surface, rain: Rain, story: boolean, followed = false): Beat => (s, frame, tools, { aspect }) => {
   const here = places[surface], heavy = rain === "heavy", { wet, flow } = wetting(surface, rain, s + (story ? 0.6 : 0)), much = amounts(surface, rain);
   const pic: Pic = { ...nothing, shot: surface, view: camera(surface, LOOK[surface], s, aspect), wet: surface === "forest" ? (story ? 0.94 * ramp(s, 0.6, 9.4) : wet) : Math.max(wet, 0.9 * ramp(s, 1, heavy ? 8 : 14)), flow };
+  if (lifted && followed && surface === "forest") pic.view[0] += 0.2;
   frame.a = frame.b = pic; frame.rain = heavy ? 1 : 0.35; frame.size = heavy ? 2 : 1.1;
   const size = (p: Spot, metres: number) => (metres * p[2]) / pic.view[3], ground = here.ground;
   // Every drop that lands does what this ground makes it do
@@ -290,13 +298,14 @@ const slice = (surface: Surface, rain: Rain, story: boolean, followed = false): 
   });
   // Water running away on top
   const start = surface === "road" ? 1.2 : surface === "roof" ? 1.0 : 3, quick = surface === "road" ? 2.6 : surface === "roof" ? 3 : 4.2;
-  if (surface === "forest" && followed && s > 1.5) runs(tools, pic, here.run, s - 1.5, 4.5, size(here.run[0], 0.007), 22);   // a thin trickle at most
+  if (surface === "forest" && (followed || heavy) && s > 3) runs(tools, pic, here.run, s - 3, 4.5, size(here.run[0], followed ? 0.011 : 0.007), 22);   // a thin trickle at most
   if (surface === "field" && (heavy || followed) && s > start) runs(tools, pic, here.run, s - start, quick, size(here.run[4], 0.010), 34, 2);
   file(here.run, s, start, quick, much.runsOff <= 1 ? 0 : surface === "field" ? 3 : much.runsOff, (p, k, n) => {
     const q = tools.on(pic, p), r = size(p, 0.021 * (0.45 + 0.75 * luck(n))), q2 = tools.on(pic, travel(here.run, k + 0.02)), drops = q2.y - q.y > Math.abs(q2.x - q.x) * 1.2;
     tools.bead(q.x, q.y - r * 0.2, r * (drops ? 0.95 : 1.45), { h: r * (drops ? 1.1 : 0.6), turn: drops ? 0 : Math.atan2(q2.y - q.y, q2.x - q.x), kind: surface === "field" ? 1 : 0, a: ramp(k, 0, 0.06) * (1 - ramp(k, 0.93, 1)) * (0.4 + 0.6 * flow) });
   });
   if (surface === "forest") {
+    if (followed) tools.tag("runoff", tools.on(pic, travel(here.run, 0.45)), s > 2);
     // Leaves hold beads of rain, which grow, tremble, and let go at the tip
     here.leaf!.forEach((p, i) => { const grow = ramp(s, 0.5 + luck(i) * 2, 2.6 + luck(i) * 3), q = tools.on(pic, p), r = size(p, 0.011 + 0.008 * luck(i + 3)) * grow; tools.bead(q.x, q.y - r * 0.5, r * 1.12, { h: r * 0.8, extra: 0.3 }); });
     const edge = here.surface, floor = (x: number) => along(edge, (x - edge[0][0]) / (edge[edge.length - 1][0] - edge[0][0]))[1];
@@ -306,11 +315,11 @@ const slice = (surface: Surface, rain: Rain, story: boolean, followed = false): 
       if (f < 0) { const grow = ramp(u, 0, turn - 0.8); tools.bead(q.x, q.y + r * 0.7 * grow, r * 0.85 * grow, { h: r * 1.05 * grow, extra: -0.7 }); return; }
       const y = q.y + r + 2.6 * f * f; if (y < tools.on(pic, [p[0], floor(p[0])]).y) tools.bead(q.x, y, r * 0.9, { extra: 0.7 });
     });
-    tools.tag("leaf", tools.on(pic, here.leaf![1]), s > 1.4 && s < 7.2); tools.tag("litter", tools.on(pic, here.litter!), s > 3.6);
+    tools.tag("leaf", tools.on(pic, here.leaf![1]), s > 1.4 && s < 7.2 && !followed); tools.tag("litter", tools.on(pic, here.litter!), s > 3.6 && !followed);
     tools.tag("soaksIn", tools.on(pic, [here.soak[0][0], here.soak[0][1] + 0.13]), s > 5);
   } else if (surface === "field") {
     tools.tag("crop", tools.on(pic, here.crop![0]), s > 1 && s < 4.5); tools.tag("puddle", tools.on(pic, here.pool![0]), s > 2.4 && heavy);
-    tools.tag("soaksIn", tools.on(pic, [here.soak[1][0], here.soak[1][1] + 0.10]), s > 3 && (s < 5.6 || !heavy)); tools.tag("runoff", tools.on(pic, travel(here.run, 0.5)), s > 5.4 && heavy);
+    const seep = here.soak[lifted ? 2 : 1]; tools.tag("soaksIn", tools.on(pic, [seep[0], seep[1] + 0.10]), s > 3 && (s < 5.6 || !heavy)); tools.tag("runoff", tools.on(pic, travel(here.run, 0.5)), s > 5.4 && heavy);
   } else if (surface === "road") {
     tools.tag("runoff", { ...tools.on(pic, travel(here.run, 0.34)), y: tools.on(pic, travel(here.run, 0.34)).y - 0.06 }, s > 1.6); tools.tag("drain", tools.on(pic, here.drain![0]), s > 3);
   } else {
@@ -384,13 +393,16 @@ const air: Beat = (s, frame, tools, { aspect }) => {
 const together: Beat = (s, frame, tools, { aspect }) => {
   const sky = weather(BEATS.together + s), pic: Pic = { ...nothing, shot: "cut", view: camera("cut", [[0, 0.40, 0.42, 0.94, 0.50, 0.42], [12, 0.66, 0.50, 1, 0.50, 0.42]], s, aspect), wet: 1, flow: 1, sun: 0.9 * sky.sun };
   frame.a = frame.b = pic; frame.rain = 0.5 * sky.rain; const r = tools.long(pic, 0.0033), go = s + 6;   // already under way when we arrive
+  /** Each kind of route joins in after the one before, from the quickest to the slowest, and then all move at once */
+  const joins = (n: number, draw: () => void) => { const first = frame.beads.length; draw(); const a = ramp(s, 0.5 + n * 0.8, 1.3 + n * 0.8); for (let i = first; i < frame.beads.length; i++) frame.beads[i].a *= a; };
   // Every route has parts of the same size: the picture must not say that one carries more
-  for (const [line, lasts, count] of [[cut.roofrun, 2.2, 14], [cut.yard, 2.4, 12], [cut.spill, 3.6, 24], [cut.road, 1.8, 11], [cut.pipe, 3, 32]] as [Spot[], number, number][]) runs(tools, pic, line, go, lasts, r, count);
-  cut.soak.forEach((line, n) => flows(tools, pic, line, go, n * 0.3, 7, 2, r, 2));
-  dashed(tools, pic, cut.side, 1, 0.8); flows(tools, pic, cut.side, go, 0, 26, 7, r, 2);
-  cut.deep.forEach((line, n) => { dashed(tools, pic, line, 0.25 + 0.75 * ((go / 9 + n * 0.23) % 1), 0.85); });   // in rock we only work the way out, so it is a dashed line and nothing else
+  joins(0, () => { for (const [line, lasts, count] of [[cut.roofrun, 2.2, 14], [cut.yard, 2.4, 12], [cut.spill, 3.6, 24], [cut.road, 1.8, 11], [cut.pipe, 3, 32]] as [Spot[], number, number][]) runs(tools, pic, line, go, lasts, r, count); });
+  joins(1, () => cut.soak.forEach((line, n) => flows(tools, pic, line, go, n * 0.3, 7, 2, r, 2)));
+  joins(2, () => { dashed(tools, pic, cut.side, ramp(s, 2, 4.2), 0.8); flows(tools, pic, cut.side, go, 0, 26, 7, r, 2); });
+  // In rock we only work the way out, so it is a dashed line and nothing else
+  joins(3, () => cut.deep.forEach((line, n) => dashed(tools, pic, line, 0.25 + 0.75 * ((go / 9 + n * 0.23) % 1), 0.85)));
   rises(tools, pic, [...cut.wetroad, ...cut.wetroof], s, sky.surfacesDry * 0.9, 0.008); rises(tools, pic, cut.crown, s, sky.leavesRelease * 0.9, 0.010);
-  tools.tag("runoff", tools.on(pic, travel(cut.pipe, 0.5)), s > 1.4); tools.tag("soaksIn", tools.on(pic, travel(cut.soak[9], 0.7)), s > 1.4); tools.tag("leafAir", tools.on(pic, cut.crown[1]), s > 4.6);
+  tools.tag("runoff", tools.on(pic, travel(cut.pipe, 0.5)), s > 1); tools.tag("soaksIn", tools.on(pic, travel(cut.soak[9], 0.7)), s > 1.9); tools.tag("leafAir", tools.on(pic, cut.crown[1]), s > 4.6);
 };
 
 const PLAY: Record<BeatId, Beat> = { cloud, land, forest: slice("forest", "heavy", true), field: slice("field", "heavy", true), road: slice("road", "heavy", true), roof: slice("roof", "heavy", true), enters, sinks, stays, stream, deeper, air, full, together };
@@ -420,12 +432,12 @@ export function moment(t: number, screen: Screen): Frame {
   // The mist is thickest at the moment the caption changes, so words and picture change together
   const to = [ORDER[i], ORDER[i + 1]].find((b, n) => b && (i || n) && !FLOWS_ON.has(b) && Math.abs(t - BEATS[b]) < half), at = (b: BeatId) => play(b, t - BEATS[b]);
   if (!to || screen.still) return at(ORDER[i]);
-  return melt(at(ORDER[ORDER.indexOf(to) - 1]), at(to), ramp(t, BEATS[to] - half, BEATS[to] + half));
+  return melt(at(ORDER[ORDER.indexOf(to) - 1]), at(to), ramp(t, BEATS[to] - half, BEATS[to] + half), to === "air" ? -1 : 1);
 }
 
-/** One moment flowing into another through a breath of mist */
-function melt(before: Frame, now: Frame, k: number): Frame {
-  now.b = now.mix > 0.5 ? now.b : now.a; now.a = before.mix > 0.5 ? before.b : before.a; now.mix = k; now.veil = mixed(before.veil, now.veil, k); now.grey = mixed(before.grey, now.grey, k); now.lift += before.lift; now.rain = mixed(before.rain, now.rain, k);
+/** One moment flowing into another through a breath of mist. way: 1 when we go on down with the water, so the mist streams up past us; -1 when it rises */
+function melt(before: Frame, now: Frame, k: number, way = 1): Frame {
+  now.b = now.mix > 0.5 ? now.b : now.a; now.a = before.mix > 0.5 ? before.b : before.a; now.mix = k; now.veil = mixed(before.veil, now.veil, k); now.grey = mixed(before.grey, now.grey, k); now.lift += before.lift + way * k * 0.45; now.rain = mixed(before.rain, now.rain, k);
   now.beads = [...before.beads.map((b) => ({ ...b, a: b.a * (1 - ramp(k, 0, 0.5)) })), ...now.beads.map((b) => ({ ...b, a: b.a * ramp(k, 0.4, 0.9) }))];
   now.puffs = [...before.puffs.map((p) => ({ ...p, a: p.a * (1 - k) })), ...now.puffs];
   now.tags = now.tags.map((tag) => ({ ...tag, visible: tag.visible && k > 0.7 }));
@@ -440,7 +452,7 @@ export type Choice = { surface: Surface; rain: Rain; follow: Follow | null };
 /** What the learner asked for, s seconds ago; `was` is what was on screen before, so one choice flows into the next. */
 export function explore(now: Choice, s: number, was: { choice: Choice; s: number } | null, screen: Screen): Frame {
   const play = (c: Choice, t: number): Frame => {
-    if (c.follow && c.follow !== "runoff") { const [start, end] = FOLLOW_PART[c.follow], one = c.follow === "air" ? ONE_DRIES[c.surface] : undefined, [from, to] = one ? [start + one[0], start + one[1]] : [start, end]; return moment(Math.min(to, from + MELT + t), screen); }
+    if (c.follow && c.follow !== "runoff") { const [start, end] = FOLLOW_PART[c.follow], one = c.follow === "air" ? ONE_DRIES[c.surface] : undefined, [from, to] = one ? [start + one[0], start + one[1]] : [start, end]; return moment(screen.still ? to : Math.min(to, from + MELT + t), screen); }
     const frame = blank(screen, [c.surface]);
     if (known(frame.needs, screen)) slice(c.surface, c.rain, false, c.follow === "runoff")(t, frame, painter(frame, screen.aspect), screen); else frame.veil = 1;
     return frame;

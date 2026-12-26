@@ -96,6 +96,7 @@ export function open3d(canvas: HTMLCanvasElement, phone: boolean): Screen {
   /** 0 bright mist, 1 a picture, 2 the sky, 3 the close-up inside the ground */
   const kind = (p: Pic) => (!p.shot || !art.has(p.shot) ? 0 : p.shot === "sky" ? 2 : p.shot === "soil" || p.shot === "rock" ? 3 : 1);
   let last: [Frame, { x: number; y: number }] | null = null;
+  gl.compile(first, camera); gl.compile(second, camera);  // while the still is showing, not in the middle of the film
 
   const screen: Screen = {
     learn(shot, a) {

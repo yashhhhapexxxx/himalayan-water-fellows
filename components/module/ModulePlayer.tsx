@@ -70,6 +70,18 @@ const fitted = (el: HTMLElement | null) => {
   return () => removeEventListener("resize", fit);
 };
 
+/** The words of this part. The last ones fade away under the new ones, so neither appears out of nothing. */
+function Caption({ words }: { words: string }) {
+  const [now, setNow] = useState({ words, before: "" });
+  if (now.words !== words) setNow({ words, before: now.words });
+  return (
+    <div className="pl-said">
+      {now.before && <p key={now.before} aria-hidden="true" className="pl-caption pl-gone">{now.before}</p>}
+      <p key={words} ref={fitted} className="pl-caption">{words}</p>
+    </div>
+  );
+}
+
 export function ModulePlayer({ slug, lang, title, question, learnHref, meta, text, words, ui }: Props) {
   const step = useStep();
   const { quality, light } = useQuality();
@@ -106,6 +118,8 @@ export function ModulePlayer({ slug, lang, title, question, learnHref, meta, tex
 
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
+  /** The time line alone knows how far the story is, so the rest of the page isn't styled again on every frame */
+  const scrub = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const placeTags = useRef<(spots: TagSpot[]) => void>(null);
   /** The clock's own notes, read many times a second: the part it is in, and whether a sentence is still being read */
@@ -136,7 +150,7 @@ export function ModulePlayer({ slug, lang, title, question, learnHref, meta, tex
   const report = useEffectEvent(() => {
     const now = clock.current;
     const time = Math.min(timeline.time(), total);
-    root.current?.style.setProperty("--played", (time / total).toFixed(4));
+    scrub.current?.style.setProperty("--played", (time / total).toFixed(4));
     const part = partAt(time);
     // A sentence longer than its part: the picture waits for the voice.
     const hold = story[now.beat].start + story[now.beat].duration - CHANGE;
@@ -167,9 +181,9 @@ export function ModulePlayer({ slug, lang, title, question, learnHref, meta, tex
   }, [moving, timeline]);
   useEffect(() => { timeline.timeScale(speed); }, [speed, timeline]);
 
-  /** The picture changes behind a breath of mist, so a jump is never a hard cut. */
+  /** The picture changes behind a breath of mist, so a jump is never a hard cut. With the keyboard it changes at once. */
   const breathe = useCallback(() => {
-    if (!still && root.current) gsap.fromTo(root.current.querySelector(".pl-breath"), { opacity: 0.9 }, { opacity: 0, duration: DURATION.arrive, ease: "water", overwrite: true });
+    if (!still && root.current && !document.activeElement?.matches(":focus-visible")) gsap.fromTo(root.current.querySelector(".pl-breath"), { opacity: 0.9 }, { opacity: 0, duration: DURATION.arrive, ease: "water", overwrite: true });
   }, [still]);
 
   const jump = (time: number) => {
@@ -368,7 +382,7 @@ export function ModulePlayer({ slug, lang, title, question, learnHref, meta, tex
             <>
               <div className="pl-line">
                 <div className="pl-panel pl-glass" data-keep-clear>
-                  <div aria-live={listening ? "off" : "polite"}>{settings.captions && <p key={beat} ref={fitted} className="pl-caption">{sentence}</p>}</div>
+                  <div aria-live={listening ? "off" : "polite"}>{settings.captions && <Caption words={sentence} />}</div>
                 </div>
                 {part.underground && <div className="pl-panel pl-glass pl-note" data-keep-clear>{key}<p>{text.explore.notes[1]}</p></div>}
                 {(ended || (still && beat === story.length - 1)) && <div className="pl-panel pl-glass pl-next pl-rise" data-keep-clear>{nextWay}</div>}
@@ -381,7 +395,7 @@ export function ModulePlayer({ slug, lang, title, question, learnHref, meta, tex
                 )}
                 <button type="button" className="pl-icon pl-prev" aria-label={still ? ui.previousPicture : ui.previousPart} title={still ? ui.previousPicture : ui.previousPart} disabled={beat === 0 && second === 0} onClick={() => goToPart(timeline.time() - part.start > 2 && !still ? beat : beat - 1)}><Icon name="next" /></button>
                 <button type="button" className="pl-icon" aria-label={still ? ui.nextPicture : ui.nextPart} title={still ? ui.nextPicture : ui.nextPart} disabled={beat === story.length - 1} onClick={() => goToPart(beat + 1)}><Icon name="next" /></button>
-                <div className="pl-scrub">
+                <div ref={scrub} className="pl-scrub">
                   <div className="pl-parts" aria-hidden="true">
                     {story.map((b) => <i key={b.id} style={{ flexGrow: b.duration, "--from": b.start / total, "--share": b.duration / total } as CSSProperties} />)}
                   </div>
